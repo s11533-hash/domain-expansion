@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>JJK Accurate Domains | Hand-Tracking</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://www.youtube.com/iframe_api"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; color: white; }
+        #overlay { position: fixed; inset: 0; z-index: 100; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        #camera-preview { position: absolute; bottom: 20px; right: 20px; width: 220px; height: 165px; border: 2px solid #fff; border-radius: 8px; z-index: 50; transform: scaleX(-1); background: #111; }
+        .manga-title { position: absolute; top: 15%; width: 100%; text-align: center; font-size: 5rem; font-weight: 900; -webkit-text-stroke: 2px black; opacity: 0; z-index: 60; pointer-events: none; }
+        #status-bar { position: absolute; top: 20px; left: 20px; font-family: monospace; font-size: 12px; color: #0f0; z-index: 70; }
+    </style>
+</head>
+<body>
+
+    <div id="overlay">
+        <h1 class="text-5xl font-black mb-4 tracking-tighter">領域展開</h1>
+        <div id="loading-msg" class="text-gray-500 font-mono mb-8">LOADING CURSED TECHNIQUES...</div>
+        <button id="start-btn" onclick="init()" class="hidden bg-white text-black px-12 py-6 font-bold text-2xl hover:bg-red-600 hover:text-white transition-all skew-x-[-10deg]">EXPAND DOMAIN</button>
+    </div>
+
+    <div id="status-bar">SYSTEM: STANDBY</div>
+    <div id="domain-label" class="manga-title"></div>
+    <video id="input_video" style="display:none;"></video>
+    <canvas id="camera-preview"></canvas>
+
+    <div id="yt-sukuna" style="display:none;"></div>
+    <div id="yt-gojo" style="display:none;"></div>
+    <div id="yt-hakari" style="display:none;"></div>
+
+    <script>
+        let currentDomain = null;
+        let players = {};
+        const label = document.getElementById('domain-label');
+        const statusBar = document.getElementById('status-bar');
+
+        // --- THREE.JS SCENE ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        const sukunaGroup = new THREE.Group();
+        const gojoGroup = new THREE.Group();
+        const hakariGroup = new THREE.Group();
+        
+        // Hide groups initially
+        sukunaGroup.visible = gojoGroup.visible = hakariGroup.visible = false;
+        scene.add(sukunaGroup, gojoGroup, hakariGroup);
+
+        // Sukuna: Shrine & Slashes
+        const shrine = new THREE.Mesh(new THREE.BoxGeometry(5, 8, 5), new THREE.MeshBasicMaterial({color: 0xff0000, wireframe: true}));
+        sukunaGroup.add(shrine);
+        const slashes = [];
+        for(let i=0; i<25; i++) {
+            const s = new THREE.Mesh(new THREE.PlaneGeometry(10, 0.05), new THREE.MeshBasicMaterial({color: 0xffffff, side: THREE.DoubleSide}));
+            s.position.set((Math.random()-0.5)*40, (Math.random()-0.5)*40, (Math.random()-0.5)*40);
+            sukunaGroup.add(s);
+            slashes.push(s);
+        }
+
+        // Gojo: Galaxy
+        const starGeo = new THREE.BufferGeometry();
+        const starPos = new Float32Array(10000 * 3);
+        for(let i=0; i<30000; i++) starPos[i] = (Math.random()-0.5)*100;
+        starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+        const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({color: 0xbc13fe, size: 0.1}));
+        gojoGroup.add(stars);
+
+        // Hakari: Vending Columns
+        const columns = [];
+        for(let i=0; i<15; i++) {
+            const col = new THREE.Mesh(new THREE.BoxGeometry(2, 25, 2), new THREE.MeshBasicMaterial({color: 0x00ff00, wireframe: true}));
+            col.position.set((i-7)*6, 0, -20);
+            hakariGroup.add(col);
+            columns.push(col);
+        }
+        camera.position.z = 30;
+
+        function triggerDomain(type) {
+            if (currentDomain === type) return;
+            currentDomain = type;
+            statusBar.innerText = `ACTIVE DOMAIN: ${type.toUpperCase()}`;
+
+            sukunaGroup.visible = gojoGroup.visible = hakariGroup.visible = false;
+            Object.values(players).forEach(p => p.stopVideo && p.stopVideo());
+
+            label.innerHTML = type === 'Sukuna' ? "MALEVOLENT SHRINE" : type === 'Gojo' ? "UNLIMITED VOID" : "IDLE DEATH GAMBLE";
+            label.style.color = type === 'Sukuna' ? 'red' : type === 'Gojo' ? '#bc13fe' : '#0f0';
+            gsap.fromTo(label, { opacity: 1, scale: 0.5 }, { opacity: 0, scale: 1.5, duration: 1.2 });
+
+            if(type === 'Sukuna') { sukunaGroup.visible = true; scene.background = new THREE.Color(0x1a0000); players.Sukuna.playVideo(); }
+            if(type === 'Gojo') { gojoGroup.visible = true; scene.background = new THREE.Color(0x000000); players.Gojo.playVideo(); }
+            if(type === 'Hakari') { hakariGroup.visible = true; scene.background = new THREE.Color(0x001100); players.Hakari.playVideo(); }
+        }
+
+        // --- HAND TRACKING FIX ---
+        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+        hands.setOptions({ maxNumHands: 1, minDetectionConfidence: 0.75, minTrackingConfidence: 0.75 });
+        
+        hands.onResults((results) => {
+            const canvas = document.getElementById('camera-preview');
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0,0, canvas.width, canvas.height);
+            ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+            
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const lm = results.multiHandLandmarks[0];
+                const indexUp = lm[8].y < lm[6].y;
+                const pinkyUp = lm[20].y < lm[18].y;
+                
+                if (!indexUp) triggerDomain('Sukuna');
+                else if (indexUp && !pinkyUp) triggerDomain('Gojo');
+                else triggerDomain('Hakari');
+            }
+        });
+
+        // Show button only when libraries load
+        hands.initialize().then(() => {
+            document.getElementById('loading-msg').classList.add('hidden');
+            document.getElementById('start-btn').classList.remove('hidden');
+        });
+
+        function onYouTubeIframeAPIReady() {
+            players.Sukuna = new YT.Player('yt-sukuna', { videoId: '990E49pGvWA' });
+            players.Gojo = new YT.Player('yt-gojo', { videoId: '870XvKshs9Y' });
+            players.Hakari = new YT.Player('yt-hakari', { videoId: '8p_8yN9iQ38' });
+        }
+
+        function init() {
+            document.getElementById('overlay').style.display = 'none';
+            statusBar.innerText = "SYSTEM: CAMERA ON";
+            const video = document.getElementById('input_video');
+            const cam = new Camera(video, { onFrame: async () => await hands.send({image: video}), width: 640, height: 480 });
+            cam.start();
+            animate();
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if(currentDomain === 'Sukuna') { shrine.rotation.y += 0.02; slashes.forEach(s => s.position.x += 0.5); }
+            if(currentDomain === 'Gojo') stars.rotation.y += 0.005;
+            if(currentDomain === 'Hakari') {
+                columns.forEach(c => { c.position.z += 0.5; if(c.position.z > 10) c.position.z = -30; });
+            }
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
